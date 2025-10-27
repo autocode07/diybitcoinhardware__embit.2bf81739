@@ -399,11 +399,9 @@ class LTransactionInput(TransactionInput):
 class LTransactionOutput(TransactionOutput):
     def __init__(self, asset, value, script_pubkey, ecdh_pubkey=None, witness=None):
         if asset and len(asset) == 33 and asset[0] == 0x01:
-            asset = asset[1:]
+            pass
         self.asset = asset
-        self.value = value
         self.script_pubkey = script_pubkey
-        self.ecdh_pubkey = ecdh_pubkey
         self.witness = witness if witness is not None else TxOutWitness()
 
     def write_to(self, stream):
