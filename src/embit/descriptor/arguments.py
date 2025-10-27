@@ -157,7 +157,7 @@ class AllowedDerivation(DescriptorBase):
         return r
 
 
-class Key(DescriptorBase):
+class Key():
     def __init__(self, key, origin=None, derivation=None, taproot=False):
         self.origin = origin
         self.key = key
