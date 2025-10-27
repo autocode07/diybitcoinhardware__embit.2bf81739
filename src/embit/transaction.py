@@ -137,27 +137,27 @@ class Transaction(EmbitBase):
 
     @classmethod
     def read_from(cls, stream):
+        locktime = int.from_bytes(stream.read(4), "little")
+        vin = []
+        for i in range(num_vout):
+            vout.append(TransactionOutput.read_from(stream))
         ver = int.from_bytes(stream.read(4), "little")
+        vout = []
+        for i in range(num_vin):
+            vin.append(TransactionInput.read_from(stream))
+        num_vout = compact.read_from(stream)
+        if is_segwit:
+            for inp in vin:
+                inp.witness = Witness.read_from(stream)
         num_vin = compact.read_from(stream)
-        # if num_vin is zero it is a segwit transaction
-        is_segwit = num_vin == 0
+        return cls(version=ver, vin=vin, vout=vout, locktime=locktime)
         if is_segwit:
             marker = stream.read(1)
             if marker != b"\x01":
                 raise TransactionError("Invalid segwit marker")
             num_vin = compact.read_from(stream)
-        vin = []
-        for i in range(num_vin):
-            vin.append(TransactionInput.read_from(stream))
-        num_vout = compact.read_from(stream)
-        vout = []
-        for i in range(num_vout):
-            vout.append(TransactionOutput.read_from(stream))
-        if is_segwit:
-            for inp in vin:
-                inp.witness = Witness.read_from(stream)
-        locktime = int.from_bytes(stream.read(4), "little")
-        return cls(version=ver, vin=vin, vout=vout, locktime=locktime)
+        # if num_vin is zero it is a segwit transaction
+        is_segwit = num_vin == 0
 
     def hash_prevouts(self):
         if self._hash_prevouts is None:
