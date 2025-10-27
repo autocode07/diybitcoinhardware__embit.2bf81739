@@ -544,25 +544,59 @@ def verify_schnorr(key, sig, msg):
 
 def sign_schnorr(key, msg, aux=None, flip_p=False, flip_r=False):
     """Create a Schnorr signature (see BIP 340)."""
-
     assert len(key) == 32
     assert len(msg) == 32
-    if aux is not None:
-        assert len(aux) == 32
-
-    sec = int.from_bytes(key, 'big')
-    if sec == 0 or sec >= SECP256K1_ORDER:
+    if aux is None:
+        aux = bytes(32)
+    assert len(aux) == 32
+    
+    # Convert private key to integer
+    d0 = int.from_bytes(key, 'big')
+    if d0 == 0 or d0 >= SECP256K1_ORDER:
         return None
-    P = SECP256K1.affine(SECP256K1.mul([(SECP256K1_G, sec)]))
-    if SECP256K1.has_even_y(P) == flip_p:
-        sec = SECP256K1_ORDER - sec
-    if aux is not None:
-        t = (sec ^ int.from_bytes(TaggedHash("BIP0340/aux", aux), 'big')).to_bytes(32, 'big')
-    else:
-        t = sec.to_bytes(32, 'big')
-    kp = int.from_bytes(TaggedHash("BIP0340/nonce", t + P[0].to_bytes(32, 'big') + msg), 'big') % SECP256K1_ORDER
-    assert kp != 0
-    R = SECP256K1.affine(SECP256K1.mul([(SECP256K1_G, kp)]))
-    k = kp if SECP256K1.has_even_y(R) != flip_r else SECP256K1_ORDER - kp
-    e = int.from_bytes(TaggedHash("BIP0340/challenge", R[0].to_bytes(32, 'big') + P[0].to_bytes(32, 'big') + msg), 'big') % SECP256K1_ORDER
-    return R[0].to_bytes(32, 'big') + ((k + e * sec) % SECP256K1_ORDER).to_bytes(32, 'big')
+    
+    # Compute public key point
+    P = SECP256K1.mul([(SECP256K1_G, d0)])
+    
+    # If public key doesn't have even y, negate the private key
+    d = d0
+    if not SECP256K1.has_even_y(P):
+        d = SECP256K1_ORDER - d0
+    
+    # Apply flip_p for testing (flip the private key parity)
+    if flip_p:
+        d = SECP256K1_ORDER - d
+    
+    # Generate nonce using tagged hash
+    t = xor_bytes(d.to_bytes(32, 'big'), TaggedHash("BIP0340/aux", aux))
+    k0 = int.from_bytes(TaggedHash("BIP0340/nonce", t + key + msg), 'big') % SECP256K1_ORDER
+    if k0 == 0:
+        return None
+    
+    # Compute R point
+    R = SECP256K1.mul([(SECP256K1_G, k0)])
+    k = k0
+    if not SECP256K1.has_even_y(R):
+        k = SECP256K1_ORDER - k0
+    
+    # Apply flip_r for testing (flip the nonce parity) 
+    if flip_r:
+        k = SECP256K1_ORDER - k
+        R = SECP256K1.negate(R)
+    
+    # Get R point coordinates in affine form
+    R_affine = SECP256K1.affine(R)
+    r = R_affine[0]
+    
+    # Compute public key in affine form for challenge
+    P_affine = SECP256K1.affine(P)
+    pubkey_bytes = P_affine[0].to_bytes(32, 'big')
+    
+    # Compute challenge
+    e = int.from_bytes(TaggedHash("BIP0340/challenge", r.to_bytes(32, 'big') + pubkey_bytes + msg), 'big') % SECP256K1_ORDER
+    
+    # Compute signature scalar
+    s = (k + e * d) % SECP256K1_ORDER
+    
+    # Return 64-byte signature: r || s
+    return r.to_bytes(32, 'big') + s.to_bytes(32, 'big')
