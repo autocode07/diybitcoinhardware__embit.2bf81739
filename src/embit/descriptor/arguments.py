@@ -104,11 +104,19 @@ class AllowedDerivation(DescriptorBase):
 
     @classmethod
     def from_string(cls, der: str, allow_hardened=False, allow_set=True):
-        if len(der) == 0:
-            return None
-        indexes = [
-            cls.parse_element(d, allow_hardened, allow_set) for d in der.split("/")
-        ]
+        """TODO: Implement this function"""
+        if not der:
+            return cls([])
+    
+        # Split by "/" and filter out empty strings (which occur when string starts with "/")
+        elements = [elem for elem in der.split("/") if elem]
+    
+        # Parse each element using the existing parse_element method
+        indexes = []
+        for elem in elements:
+            parsed_elem = cls.parse_element(elem, allow_hardened, allow_set)
+            indexes.append(parsed_elem)
+    
         return cls(indexes)
 
     @classmethod
