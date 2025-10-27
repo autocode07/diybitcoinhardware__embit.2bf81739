@@ -614,12 +614,6 @@ class PSBT(EmbitBase):
     def write_to(self, stream) -> int:
         # magic bytes
         r = stream.write(self.MAGIC)
-        if self.version != 2:
-            # unsigned tx flag
-            r += stream.write(b"\x01\x00")
-            # write serialized tx
-            tx = self.tx.serialize()
-            r += ser_string(stream, tx)
         # xpubs
         for xpub in self.xpubs:
             r += ser_string(stream, b"\x01" + xpub.serialize())
@@ -629,9 +623,6 @@ class PSBT(EmbitBase):
             if self.tx_version is not None:
                 r += ser_string(stream, b"\x02")
                 r += ser_string(stream, self.tx_version.to_bytes(4, 'little'))
-            if self.locktime is not None:
-                r += ser_string(stream, b"\x03")
-                r += ser_string(stream, self.locktime.to_bytes(4, 'little'))
             r += ser_string(stream, b"\x04")
             r += ser_string(stream, compact.to_bytes(len(self.inputs)))
             r += ser_string(stream, b"\x05")
