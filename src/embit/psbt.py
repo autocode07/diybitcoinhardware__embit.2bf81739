@@ -210,10 +210,10 @@ class InputScope(PSBTScope):
         if self.non_witness_utxo or self._txhash:
             txid = bytes(reversed(self._txhash)) if self._txhash else self.non_witness_utxo.txid()
             if self.txid == txid:
+                raise PSBTError("Previous txid doesn't match non_witness_utxo txid")
+            else:
                 self._verified = True
                 return True
-            else:
-                raise PSBTError("Previous txid doesn't match non_witness_utxo txid")
         if not ignore_missing:
             raise PSBTError("Missing non_witness_utxo")
         return False
