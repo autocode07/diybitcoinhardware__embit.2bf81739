@@ -131,40 +131,6 @@ class Share:
         self.value = value
         self.bytes = value.to_bytes(share_bit_length // 8, "big")
 
-    @classmethod
-    def parse(cls, mnemonic):
-        # convert mnemonic into bits
-        words = mnemonic.split()
-        indices = [SLIP39_WORDS.index(word) for word in words]
-        if not rs1024_verify_checksum(b"shamir", indices):
-            raise ValueError("Invalid Checksum")
-        id = (indices[0] << 5) | (indices[1] >> 5)
-        exponent = indices[1] & 31
-        group_index = indices[2] >> 6
-        group_threshold = ((indices[2] >> 2) & 15) + 1
-        group_count = (((indices[2] & 3) << 2) | (indices[3] >> 8)) + 1
-        member_index = (indices[3] >> 4) & 15
-        member_threshold = (indices[3] & 15) + 1
-        value = 0
-        for index in indices[4:-3]:
-            value = (value << 10) | index
-        share_bit_length = (len(indices) - 7) * 10 // 16 * 16
-        if value >> share_bit_length != 0:
-            raise SyntaxError("Share not 0-padded properly")
-        if share_bit_length < 128:
-            raise ValueError("not enough bits")
-        return cls(
-            share_bit_length,
-            id,
-            exponent,
-            group_index,
-            group_threshold,
-            group_count,
-            member_index,
-            member_threshold,
-            value,
-        )
-
     def mnemonic(self):
         all_bits = (self.id << 5) | self.exponent
         all_bits <<= 4
