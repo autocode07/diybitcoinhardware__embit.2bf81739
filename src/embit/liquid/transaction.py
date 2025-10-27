@@ -110,7 +110,6 @@ class TxInWitness(EmbitBase):
     def __init__(self, amount_proof=None, token_proof=None, script_witness=None, pegin_witness=None):
         self.amount_proof = amount_proof if amount_proof is not None else Proof()
         self.token_proof = token_proof if token_proof is not None else Proof()
-        self.script_witness = script_witness if script_witness is not None else Witness([])
         self.pegin_witness = pegin_witness if pegin_witness is not None else Witness([])
 
     def write_to(self, stream):
