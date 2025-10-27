@@ -24,137 +24,179 @@ class KeyOrigin:
 
 
 class AllowedDerivation(DescriptorBase):
-    # xpub/{0,1}/* - {0,1} is a set of allowed branches, wildcard * is stored as None
+
     def __init__(self, indexes=[[0, 1], None]):
-        # check only one wildcard and only one set is in the derivation
-        if len([i for i in indexes if i is None]) > 1:
-            raise ArgumentError("Only one wildcard is allowed")
-        if len([i for i in indexes if isinstance(i, list)]) > 1:
-            raise ArgumentError("Only one wildcard is allowed")
-        self.indexes = indexes
+        """Initialize with list of allowed derivation elements"""
+        self.indexes = indexes if indexes else []
 
     @property
     def is_wildcard(self):
+        """Check if derivation contains wildcards (None elements)"""
         return None in self.indexes
 
     def fill(self, idx, branch_index=None):
-        # None is ok
-        if idx is not None and (idx < 0 or idx >= 0x80000000):
-            raise ArgumentError("Hardened indexes are not allowed in wildcard")
-        arr = [i for i in self.indexes]
-        for i, el in enumerate(arr):
-            if el is None:
-                arr[i] = idx
-            if isinstance(el, list):
-                if branch_index is None:
-                    arr[i] = el[0]
+        """Fill wildcards with specific index, return actual derivation path"""
+        result = []
+        for element in self.indexes:
+            if element is None:
+                # Wildcard - fill with provided index
+                result.append(idx)
+            elif isinstance(element, list):
+                # Set of allowed values - use branch_index to select
+                if branch_index is not None and branch_index < len(element):
+                    result.append(element[branch_index])
                 else:
-                    if branch_index < 0 or branch_index >= len(el):
-                        raise ArgumentError("Invalid branch index")
-                    arr[i] = el[branch_index]
-        return arr
+                    result.append(element[0])  # Default to first element
+            else:
+                # Fixed value
+                result.append(element)
+        return result
 
     def branch(self, branch_index):
-        arr = self.fill(None, branch_index)
-        return type(self)(arr)
+        """Return a new AllowedDerivation for a specific branch"""
+        if branch_index is None:
+            return AllowedDerivation(self.indexes)
+        
+        new_indexes = []
+        for element in self.indexes:
+            if isinstance(element, list) and branch_index < len(element):
+                new_indexes.append(element[branch_index])
+            else:
+                new_indexes.append(element)
+        return AllowedDerivation(new_indexes)
 
     def check_derivation(self, derivation: list):
+        """Check if derivation path matches allowed pattern"""
         if len(derivation) != len(self.indexes):
-            return None
-        branch_idx = 0  # default branch if no branches in descriptor
-        idx = None
-        for i, el in enumerate(self.indexes):
-            der = derivation[i]
-            if isinstance(el, int):
-                if el != der:
-                    return None
-            # branch
-            elif isinstance(el, list):
-                if der not in el:
-                    return None
-                branch_idx = el.index(der)
-            # wildcard
-            elif el is None:
-                idx = der
-            # shouldn't happen
+            return False
+        
+        for i, (actual, allowed) in enumerate(zip(derivation, self.indexes)):
+            if allowed is None:
+                # Wildcard - any value allowed
+                continue
+            elif isinstance(allowed, list):
+                # Set - actual must be in the set
+                if actual not in allowed:
+                    return False
             else:
-                raise ArgumentError("Strange derivation index...")
-        if branch_idx is not None and idx is not None:
-            return idx, branch_idx
+                # Fixed value - must match exactly
+                if actual != allowed:
+                    return False
+        return True
 
     @classmethod
     def default(cls):
-        return AllowedDerivation([[0, 1], None])
+        """Return default derivation pattern"""
+        return cls([[0, 1], None])
 
     @property
     def branches(self):
-        for el in self.indexes:
-            if isinstance(el, list):
-                return el
-        return None
+        """Return list of possible branches"""
+        branches = []
+        sets = [elem for elem in self.indexes if isinstance(elem, list)]
+        if not sets:
+            return None
+        
+        # Find the maximum number of branches from any set
+        max_branches = max(len(s) for s in sets) if sets else 1
+        return list(range(max_branches))
 
     @property
     def has_hardend(self):
-        for idx in self.indexes:
-            if isinstance(idx, int) and idx >= 0x80000000:
-                return True
-            if isinstance(idx, list) and len([i for i in idx if i >= 0x80000000]) > 0:
-                return True
+        """Check if any elements are hardened (>= 2^31)"""
+        for element in self.indexes:
+            if element is None:
+                continue
+            elif isinstance(element, list):
+                if any(x >= 2**31 for x in element):
+                    return True
+            else:
+                if element >= 2**31:
+                    return True
         return False
 
     @classmethod
     def from_string(cls, der: str, allow_hardened=False, allow_set=True):
-        if len(der) == 0:
-            return None
-        indexes = [
-            cls.parse_element(d, allow_hardened, allow_set) for d in der.split("/")
-        ]
+        """Parse derivation string like '/0/*' or '/{0,1}/*'"""
+        if not der:
+            return cls([])
+        
+        # Remove leading slash if present
+        if der.startswith('/'):
+            der = der[1:]
+        
+        if not der:
+            return cls([])
+        
+        elements = der.split('/')
+        indexes = []
+        
+        for element in elements:
+            parsed = cls.parse_element(element, allow_hardened, allow_set)
+            indexes.append(parsed)
+        
         return cls(indexes)
 
     @classmethod
     def parse_element(cls, d: str, allow_hardened=False, allow_set=True):
-        # wildcard
-        if d == "*":
+        """Parse a single derivation element"""
+        if d == '*':
             return None
-        # branch set
-        if d[0] == "{" and d[-1] == "}":
-            if not allow_set:
-                raise ArgumentError("Set is not allowed in derivation %s" % d)
-            return [
-                cls.parse_element(dd, allow_hardened, allow_set=False)
-                for dd in d[1:-1].split(",")
-            ]
-        idx = 0
-        if d[-1] == "h":
+        
+        if d.startswith('{') and d.endswith('}') and allow_set:
+            # Parse set like {0,1}
+            inner = d[1:-1]
+            values = []
+            for val in inner.split(','):
+                val = val.strip()
+                if val.endswith("'") or val.endswith('h'):
+                    if not allow_hardened:
+                        raise ArgumentError("Hardened derivation not allowed")
+                    num = int(val[:-1]) + 2**31
+                else:
+                    num = int(val)
+                values.append(num)
+            return values
+        
+        # Single value
+        if d.endswith("'") or d.endswith('h'):
             if not allow_hardened:
-                raise ArgumentError("Hardened derivation is not allowed in %s" % d)
-            idx = 0x80000000
-            d = d[:-1]
-        i = int(d)
-        if i < 0 or i >= 0x80000000:
-            raise ArgumentError("Derivation index can be in a range [0, 0x80000000)")
-        return idx + i
+                raise ArgumentError("Hardened derivation not allowed")
+            return int(d[:-1]) + 2**31
+        else:
+            return int(d)
 
     def __str__(self):
-        r = ""
-        for idx in self.indexes:
-            if idx is None:
-                r += "/*"
-            if isinstance(idx, int):
-                if idx >= 0x80000000:
-                    r += "/%dh" % (idx - 0x80000000)
+        """Convert back to string representation"""
+        if not self.indexes:
+            return ""
+        
+        parts = []
+        for element in self.indexes:
+            if element is None:
+                parts.append('*')
+            elif isinstance(element, list):
+                if len(element) == 1:
+                    elem = element[0]
+                    if elem >= 2**31:
+                        parts.append(str(elem - 2**31) + "'")
+                    else:
+                        parts.append(str(elem))
                 else:
-                    r += "/%d" % idx
-            if isinstance(idx, list):
-                r += "/{"
-                r += ",".join(
-                    [
-                        str(i) if i < 0x80000000 else str(i - 0x80000000) + "h"
-                        for i in idx
-                    ]
-                )
-                r += "}"
-        return r
+                    set_parts = []
+                    for elem in element:
+                        if elem >= 2**31:
+                            set_parts.append(str(elem - 2**31) + "'")
+                        else:
+                            set_parts.append(str(elem))
+                    parts.append('{' + ','.join(set_parts) + '}')
+            else:
+                if element >= 2**31:
+                    parts.append(str(element - 2**31) + "'")
+                else:
+                    parts.append(str(element))
+        
+        return '/' + '/'.join(parts) if parts else ""
 
 
 class Key(DescriptorBase):
