@@ -326,21 +326,6 @@ class TransactionInput(EmbitBase):
     def is_segwit(self):
         return not (self.witness.serialize() == b"\x00")
 
-    def write_to(self, stream, script_sig=None, sighash=SIGHASH.ALL):
-        sh, anyonecanpay = SIGHASH.check(sighash)
-        if anyonecanpay or sh in [SIGHASH.SINGLE, SIGHASH.NONE]:
-            sequence = 0
-        else:
-            sequence = self.sequence
-        res = stream.write(bytes(reversed(self.txid)))
-        res += stream.write(self.vout.to_bytes(4, "little"))
-        if script_sig is None:
-            res += stream.write(self.script_sig.serialize())
-        else:
-            res += stream.write(script_sig.serialize())
-        res += stream.write(sequence.to_bytes(4, "little"))
-        return res
-
     @classmethod
     def read_from(cls, stream):
         txid = bytes(reversed(stream.read(32)))
