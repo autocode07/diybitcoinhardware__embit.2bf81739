@@ -757,15 +757,16 @@ def ecdsa_recoverable_signature_serialize_compact(sig, context=_secp.ctx):
 
 
 @locked
-def ecdsa_recoverable_signature_parse_compact(compact_sig, recid, context=_secp.ctx):
+def ecdsa_recoverable_signature_parse_compact(compact_sig, recid, context=
+    _secp.ctx):
     if len(compact_sig) != 64:
-        raise ValueError("Signature should be 64 bytes long")
+        raise ValueError("Compact signature should be 64 bytes long")
     sig = bytes(65)
     r = _secp.secp256k1_ecdsa_recoverable_signature_parse_compact(
         context, sig, compact_sig, recid
     )
     if r == 0:
-        raise ValueError("Failed parsing compact signature")
+        raise ValueError("Failed parsing compact recoverable signature")
     return sig
 
 
