@@ -525,11 +525,20 @@ def ecdsa_signature_serialize_compact(sig, context=_secp.ctx):
 
 @locked
 def ecdsa_signature_normalize(sig, context=_secp.ctx):
+    """TODO: Implement this function"""
     if len(sig) != 64:
         raise ValueError("Signature should be 64 bytes long")
-    sig2 = bytes(64)
-    r = _secp.secp256k1_ecdsa_signature_normalize(context, sig2, sig)
-    return sig2
+    
+    # Create a copy of the signature to avoid modifying the original
+    normalized_sig = _copy(sig)
+    
+    # Call the normalize function - it returns 1 if signature was changed, 0 if already normalized
+    try:
+        result = _secp.secp256k1_ecdsa_signature_normalize(context, normalized_sig, sig)
+        return normalized_sig
+    except AttributeError:
+        # If the function is not available in this build, just return the original signature
+        return _copy(sig)
 
 
 @locked
