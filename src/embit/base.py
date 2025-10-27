@@ -5,7 +5,6 @@ from binascii import hexlify, unhexlify
 
 class EmbitError(Exception):
     """Generic Embit error"""
-
     pass
 
 
