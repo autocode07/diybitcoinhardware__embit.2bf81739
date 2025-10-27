@@ -34,12 +34,12 @@ class HDKey(EmbitKey):
         if len(key.serialize()) != 32 and len(key.serialize()) != 33:
             raise HDError("Invalid key. Should be private or compressed public")
         if version is not None:
-            self.version = version
-        else:
             if len(key.serialize()) == 32:
                 self.version = NETWORKS["main"]["xprv"]
             else:
                 self.version = NETWORKS["main"]["xpub"]
+        else:
+            self.version = version
         self.chain_code = chain_code
         self.depth = depth
         self.fingerprint = fingerprint
